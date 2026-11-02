@@ -7,7 +7,7 @@ use bevy_ecs::{
     query::With,
     system::{Commands, Query},
 };
-use bevy_picking::events::PointerClick;
+use bevy_picking::{events::PointerClick, pointer::PointerButton};
 use bevy_platform::collections::HashSet;
 
 /// Implements logic for handling user focus over floating anchored ui hierarchies
@@ -33,8 +33,38 @@ pub struct FocusParent(pub Entity);
 /// in situations where something else is pressed on screen.
 ///
 /// [`FocusShouldClose`]  will be inserted if UI should close.
-#[derive(Component)]
-pub struct FocusDetectShouldClose;
+#[derive(Component, Default, Clone, Copy)]
+pub struct FocusDetectShouldClose {
+    /// Bitmask of [`PointerButton`]s that must not insert [`FocusShouldClose`].
+    ignore_buttons: u8,
+}
+
+impl FocusDetectShouldClose {
+    const IGNORE_PRIMARY: u8 = 1 << 0;
+    const IGNORE_SECONDARY: u8 = 1 << 1;
+    const IGNORE_MIDDLE: u8 = 1 << 2;
+
+    const fn button_bit(button: PointerButton) -> u8 {
+        match button {
+            PointerButton::Primary => Self::IGNORE_PRIMARY,
+            PointerButton::Secondary => Self::IGNORE_SECONDARY,
+            PointerButton::Middle => Self::IGNORE_MIDDLE,
+        }
+    }
+
+    /// Chainable builder: mark `button` as ignored for focus-close.
+    #[must_use]
+    pub const fn with_ignores(mut self, button: PointerButton) -> Self {
+        self.ignore_buttons |= Self::button_bit(button);
+        self
+    }
+
+    /// Whether this detector ignores outside clicks from `button`.
+    #[must_use]
+    pub const fn ignores(self, button: PointerButton) -> bool {
+        self.ignore_buttons & Self::button_bit(button) != 0
+    }
+}
 
 /// Informs that something else was focused and view should close
 #[derive(Component)]
@@ -81,7 +111,7 @@ fn should_close_current_tree_observer(
 
 fn update_should_close(
     pointer: On<PointerClick>,
-    should_close: Query<Entity, With<FocusDetectShouldClose>>,
+    should_close: Query<(Entity, &FocusDetectShouldClose)>,
     focus_parents: Query<&FocusParent>,
     child_of: Query<&ChildOf>,
     mut commands: Commands,
@@ -110,8 +140,11 @@ fn update_should_close(
         }
     }
 
-    for entity in should_close.iter() {
+    for (entity, detect) in should_close.iter() {
         if keep_open.contains(&entity) {
+            continue;
+        }
+        if detect.ignores(pointer.button) {
             continue;
         }
         commands.entity(entity).insert(FocusShouldClose);

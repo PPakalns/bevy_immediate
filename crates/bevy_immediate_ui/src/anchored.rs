@@ -162,7 +162,7 @@ where
                         UiZOrderLayer::Dropdown,
                         AnchorTarget::Entity(entity),
                         FocusParent(entity),
-                        FocusDetectShouldClose,
+                        FocusDetectShouldClose::default(),
                     )
                 });
 

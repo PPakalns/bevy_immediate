@@ -1,5 +1,10 @@
 # Changelog
 
+# GIT
+
+## New features
+* `FocusDetectShouldClose` can ignore specific pointer buttons via `with_ignores` / `ignores`.
+
 # 0.9.0
 
 Bevy 0.20 support
