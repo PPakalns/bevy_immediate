@@ -16,6 +16,7 @@ pub struct FloatingUiFocusPlugin;
 impl bevy_app::Plugin for FloatingUiFocusPlugin {
     fn build(&self, app: &mut bevy_app::App) {
         app.add_observer(update_should_close);
+        app.add_observer(update_should_close_on_interaction);
         app.add_observer(should_close_current_tree_observer);
     }
 }
@@ -87,6 +88,23 @@ impl FocusCloseCurrentTree {
     }
 }
 
+/// Entity event signalizes that entity was interacted with without a pointer click (e.g. keyboard shortcut).
+///
+/// Closes unrelated focus trees like a primary click on it would.
+#[derive(EntityEvent)]
+pub struct FocusInteracted {
+    /// Interacted entity
+    #[entity_event]
+    pub entity: Entity,
+}
+
+impl FocusInteracted {
+    /// Create entity event for interacted entity
+    pub fn new(entity: Entity) -> Self {
+        Self { entity }
+    }
+}
+
 fn should_close_current_tree_observer(
     event: On<FocusCloseCurrentTree>,
     should_close: Query<(), With<FocusDetectShouldClose>>,
@@ -119,7 +137,44 @@ fn update_should_close(
     if pointer.original_event_target() != pointer.entity {
         return;
     }
+    close_unrelated(
+        pointer.entity,
+        pointer.button,
+        &should_close,
+        &focus_parents,
+        &child_of,
+        &mut commands,
+    );
+}
 
+fn update_should_close_on_interaction(
+    interaction: On<FocusInteracted>,
+    should_close: Query<(Entity, &FocusDetectShouldClose)>,
+    focus_parents: Query<&FocusParent>,
+    child_of: Query<&ChildOf>,
+    mut commands: Commands,
+) {
+    // Keyboard activation stands in for a primary click
+    close_unrelated(
+        interaction.entity,
+        PointerButton::Primary,
+        &should_close,
+        &focus_parents,
+        &child_of,
+        &mut commands,
+    );
+}
+
+/// Inserts [`FocusShouldClose`] on every focus tree not containing `entity`
+/// (following [`FocusParent`] links), unless that tree ignores `button`
+fn close_unrelated(
+    entity: Entity,
+    button: PointerButton,
+    should_close: &Query<(Entity, &FocusDetectShouldClose)>,
+    focus_parents: &Query<&FocusParent>,
+    child_of: &Query<&ChildOf>,
+    commands: &mut Commands,
+) {
     // No elements to close
     if should_close.is_empty() {
         return;
@@ -127,7 +182,7 @@ fn update_should_close(
 
     let mut keep_open = HashSet::new();
 
-    let mut current_entity = Some(pointer.entity);
+    let mut current_entity = Some(entity);
     while let Some(entity) = current_entity.take() {
         let root_entity = child_of.root_ancestor(entity);
 
@@ -144,7 +199,7 @@ fn update_should_close(
         if keep_open.contains(&entity) {
             continue;
         }
-        if detect.ignores(pointer.button) {
+        if detect.ignores(button) {
             continue;
         }
         commands.entity(entity).insert(FocusShouldClose);
