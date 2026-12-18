@@ -18,7 +18,9 @@ impl<Caps> std::hash::Hash for ImmediateSystemSet<Caps> {
 
 impl<Caps> std::fmt::Debug for ImmediateSystemSet<Caps> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple("ImmediateSystemSet").field(&self.0).finish()
+        f.debug_tuple("ImmediateSystemSet")
+            .field(&bevy_ecs::utils::prelude::DebugName::type_name::<Caps>())
+            .finish()
     }
 }
 
