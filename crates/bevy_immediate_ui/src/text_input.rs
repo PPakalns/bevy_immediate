@@ -1,6 +1,6 @@
 use bevy_ecs::{change_detection::DetectChanges, system::EntityCommand};
 use bevy_input_focus::InputFocus;
-use bevy_text::EditableText;
+use bevy_text::{EditableText, TextReadWriteMode};
 
 use bevy_immediate_core::{
     CapSet, ImmCapAccessRequests, ImmCapability, ImmEntity, ImplCap, imm_id,
@@ -13,6 +13,7 @@ pub struct CapabilityUiTextInput;
 impl ImmCapability for CapabilityUiTextInput {
     fn build<Cap: CapSet>(app: &mut bevy_app::App, cap_req: &mut ImmCapAccessRequests<Cap>) {
         cap_req.request_component_write::<EditableText>(app.world_mut());
+        cap_req.request_component_read::<TextReadWriteMode>(app.world_mut());
         cap_req.request_resource_read::<InputFocus>(app.world_mut());
     }
 }
@@ -29,6 +30,15 @@ pub trait ImmUiTextInput {
     ///
     /// Useful for small values that could contain invalid intermediate state.
     fn input_get_set(self, get_set: impl FnMut(Option<String>) -> String) -> Self;
+
+    /// Set [`TextReadWriteMode`] of the text input.
+    fn input_read_write_mode(self, mode: TextReadWriteMode) -> Self;
+
+    /// [`TextReadWriteMode::Editable`] or [`TextReadWriteMode::ReadOnly`].
+    ///
+    /// Bevy text input still applies edits to an editable text with `InteractionDisabled`,
+    /// so disabled text inputs should be made read only.
+    fn input_editable(self, editable: bool) -> Self;
 }
 
 impl<Cap> ImmUiTextInput for ImmEntity<'_, '_, '_, Cap>
@@ -87,6 +97,23 @@ where
         }
 
         self
+    }
+
+    fn input_read_write_mode(mut self, mode: TextReadWriteMode) -> Self {
+        if let Ok(Some(current)) = self.cap_get_component::<TextReadWriteMode>()
+            && *current == mode
+        {
+            return self;
+        }
+        self.entity_commands().insert(mode);
+        self
+    }
+
+    fn input_editable(self, editable: bool) -> Self {
+        self.input_read_write_mode(match editable {
+            true => TextReadWriteMode::Editable,
+            false => TextReadWriteMode::ReadOnly,
+        })
     }
 
     fn input_set(mut self, text: impl Into<String>) -> Self {
